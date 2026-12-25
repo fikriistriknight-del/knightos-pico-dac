@@ -1,0 +1,21 @@
+let ok = 0, bad = 0; const T = (c, n) => { if (c) ok++; else { bad++; console.log('GAGAL', n); } };
+const P = { auto: false, max: 6, stopped: false, hold: false }; const sets = [];
+global.self = { KnightFase7: { policy: () => P, level: () => 'normal', register() {}, before: () => [], after() {}, appData: () => ({}), setting: (k, v) => { sets.push([k, v]); return true; } } };
+const A = require('../ai_ctrl.js');
+const st = { eq: Array(10).fill(0), eqEn: 0, pre: 0, preEn: 0, bal: 0, balEn: 0, cf: 30, cfEn: 0, ngt: 50, ngtEn: 0, limEn: 1, limM: 1, limTh: -10, fadeEn: 1, fadeMs: 50, byp: 0, preset: 0 };
+const sent = [];
+const c = A.create({ getState: () => st, isConnected: () => true, sendCmd: (l) => sent.push(l), refresh: async () => st });
+const run = async (cmds, o) => (await c.handleAiText('[[KD ' + JSON.stringify({ op: 'set', cmds }) + ']]', o)).result.results[0];
+(async () => {
+  let r = await run([{ op: 'set_preamp', db: 12 }]); T(r.status === 'needs_approval', 'izin');
+  r = (await c.approve(r.approval_id)).result.results[0]; T(r.error === 'max_gain' && !sent.length, 'batas berlaku walau disetujui');
+  P.auto = true;
+  r = await run([{ op: 'set_preamp', db: 9 }]); T(r.error === 'max_gain' && !sent.length, 'batas saat otonom');
+  await run([{ op: 'set_preamp', db: 5 }]); T(sent.some((l) => l.startsWith('PRE')), 'otonom langsung');
+  P.hold = true; r = await run([{ op: 'set_preamp', db: 6 }]); T(r.error === 'guardian_hold', 'penjaga menahan'); P.hold = false;
+  sent.length = 0; await run([{ op: 'set_feature', feature: 'MASKOT', on: false }, { op: 'show_oled_text', text: 'Halo' }]); T(sent.join('|') === 'MASKOT OFF|MSG Halo', 'fitur+teks ' + sent);
+  await run([{ op: 'set_app_setting', key: 'lang', value: 'en' }]); T(sets.length === 1, 'setting');
+  r = await run([{ op: 'factory_reset_presets' }]); T(r.status === 'needs_approval', 'hapus tetap minta izin');
+  P.stopped = true; r = await run([{ op: 'set_preamp', db: 0 }]); T(r.error === 'ai_stopped', 'stop');
+  console.log('test_fase7: ' + ok + ' lulus, ' + bad + ' gagal'); process.exit(bad ? 1 : 0);
+})();
